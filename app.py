@@ -45,8 +45,11 @@ def create_session():
 
 def safe_request(session, params):
     try:
-        r = session.get(BASE_URL, params=params, timeout=10)
-        return r.json()
+        r = session.get(BASE_URL, params=params, timeout=15)
+        try:
+            return r.json()
+        except:
+            return {}
     except:
         return {}
 
@@ -59,13 +62,16 @@ def get_email(session):
     return data.get("email_addr")
 
 def set_email(session, email):
-    username = email.split("@")[0]
-    safe_request(session, {
-        "f": "set_email_user",
-        "email_user": username,
-        "ip": "127.0.0.1",
-        "agent": "zedait-client"
-    })
+    try:
+        username = email.split("@")[0]
+        safe_request(session, {
+            "f": "set_email_user",
+            "email_user": username,
+            "ip": "127.0.0.1",
+            "agent": "zedait-client"
+        })
+    except:
+        pass
 
 def check_inbox(session):
     return safe_request(session, {
@@ -93,34 +99,40 @@ def home():
 
 @app.route("/new")
 def new_mail():
-    s = create_session()
-    email = get_email(s)
+    try:
+        s = create_session()
+        email = get_email(s)
 
-    if not email:
-        return jsonify({"error": "mail alınamadı"})
+        if not email:
+            return jsonify({"error": "mail alınamadı"}), 500
 
-    sessions[email] = s
+        sessions[email] = s
 
-    return jsonify({"email": email})
+        return jsonify({"email": email})
+    except Exception as e:
+        return jsonify({"error": "internal error", "detail": str(e)}), 500
 
 @app.route("/code/mail:<mail>")
 def get_code(mail):
-    if mail in sessions:
-        s = sessions[mail]
-    else:
-        s = create_session()
-        sessions[mail] = s
+    try:
+        s = sessions.get(mail)
 
-    set_email(s, mail)
+        if not s:
+            s = create_session()
+            sessions[mail] = s
 
-    start = time.time()
+        set_email(s, mail)
 
-    while time.time() - start < 45:
-        inbox = check_inbox(s)
+        start = time.time()
 
-        if "list" in inbox:
-            for m in inbox["list"]:
-                mail_id = m["mail_id"]
+        while time.time() - start < 45:
+            inbox = check_inbox(s)
+
+            for m in inbox.get("list", []):
+                mail_id = m.get("mail_id")
+                if not mail_id:
+                    continue
+
                 content = fetch_mail(s, mail_id)
 
                 body = content.get("mail_body", "") + content.get("mail_excerpt", "")
@@ -130,11 +142,13 @@ def get_code(mail):
                     return jsonify({
                         "mail": mail,
                         "code": code,
-                        "from": m["mail_from"]
+                        "from": m.get("mail_from")
                     })
 
-        time.sleep(3)
+            time.sleep(3)
 
-    return jsonify({"error": "kod yok"})
+        return jsonify({"error": "kod yok"})
+    except Exception as e:
+        return jsonify({"error": "internal error", "detail": str(e)}), 500
 
 load_proxies()
