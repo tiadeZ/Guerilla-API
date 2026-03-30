@@ -105,10 +105,12 @@ def new_mail():
 
 @app.route("/code/mail:<mail>")
 def get_code(mail):
-    if mail not in sessions:
-        return jsonify({"error": "mail bulunamadı"})
+    if mail in sessions:
+        s = sessions[mail]
+    else:
+        s = create_session()
+        sessions[mail] = s
 
-    s = sessions[mail]
     set_email(s, mail)
 
     start = time.time()
