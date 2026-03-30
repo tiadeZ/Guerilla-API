@@ -3,7 +3,6 @@ import requests
 import re
 import time
 import random
-import os
 from flask import Flask, jsonify
 
 app = Flask(__name__)
@@ -89,9 +88,27 @@ def fetch_mail(session, mail_id):
         "agent": "zedait-client"
     })
 
+def clean_html(text):
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = re.sub(r"\s+", " ", text)
+    return text
+
 def extract_code(text):
-    m = re.search(r"\b\d{6}\b", text)
-    return m.group(0) if m else None
+    if not text:
+        return None
+
+    text = clean_html(text)
+
+    codes = re.findall(r"\b\d{6}\b", text)
+
+    if not codes:
+        return None
+
+    for c in codes:
+        if not c.startswith("0850"):
+            return c
+
+    return codes[0]
 
 @app.route("/")
 def home():
@@ -135,7 +152,8 @@ def get_code(mail):
 
                 content = fetch_mail(s, mail_id)
 
-                body = content.get("mail_body", "") + content.get("mail_excerpt", "")
+                body = (content.get("mail_body") or "") + " " + (content.get("mail_excerpt") or "")
+
                 code = extract_code(body)
 
                 if code:
